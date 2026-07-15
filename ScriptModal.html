@@ -1,0 +1,258 @@
+<script>
+  // ================================================================
+  // ScriptModal.html — modal detail resep
+  // ================================================================
+
+  var _resepAktif = null; // data resep yang sedang ditampilkan di modal
+
+  // ----------------------------------------------------------------
+  // Buka modal dari kartu hasil pencarian (perlu API call)
+  // ----------------------------------------------------------------
+  function bukaModal(id, resepRingkas) {
+    _resepAktif = null;
+    bukaOverlay();
+    setModalState('loading');
+
+    google.script.run
+      .withSuccessHandler(function (detail) {
+        if (detail.error) {
+          setModalState('error', detail.pesan || 'Gagal memuat detail resep.');
+          return;
+        }
+        // Tambahkan badge dari data ringkas
+        detail.badge = resepRingkas ? (resepRingkas.badge || '') : '';
+        tampilkanModal(detail);
+      })
+      .withFailureHandler(function () {
+        setModalState('error', 'Gagal terhubung, coba lagi.');
+      })
+      .ambilDetailResep(id);
+  }
+
+  // ----------------------------------------------------------------
+  // Isi dan tampilkan konten modal
+  // ----------------------------------------------------------------
+  function tampilkanModal(detail) {
+    _resepAktif = detail;
+
+    // — Gambar —
+    var gambar = document.getElementById('modal-gambar');
+    if (detail.gambar) {
+      gambar.src          = detail.gambar;
+      gambar.style.display = 'block';
+    } else {
+      gambar.style.display = 'none';
+    }
+
+    // — Judul —
+    document.getElementById('modal-judul').textContent = detail.judul || '';
+
+    // — Badge —
+    var badge    = document.getElementById('modal-badge');
+    var badgeTxt = detail.badge || (isSaved(detail.id) ? '❤️ Tersimpan' : '');
+    badge.textContent = badgeTxt;
+    if (badgeTxt) {
+      badge.style.display = '';
+      var isLengkap = badgeTxt === 'Bahan lengkap';
+      badge.className = 'badge-bahan ' + (isLengkap ? 'badge-lengkap' : 'badge-kurang');
+    } else {
+      badge.style.display = 'none';
+    }
+
+    // — Nutrisi (angka TIDAK diterjemah, sesuai rancangan) —
+    var n = detail.nutrisi || {};
+    document.getElementById('modal-kalori').textContent  = formatNutrisi(n.kalori,  ' kkal');
+    document.getElementById('modal-protein').textContent = formatNutrisi(n.protein, 'g');
+    document.getElementById('modal-lemak').textContent   = formatNutrisi(n.lemak,   'g');
+    document.getElementById('modal-karbo').textContent   = formatNutrisi(n.karbo,   'g');
+
+    // — Daftar bahan (centang hijau = ada di tag user, keranjang = belum punya) —
+    var bahanList = document.getElementById('modal-bahan-list');
+    var bahanArr  = Array.isArray(detail.bahan) ? detail.bahan : [];
+    if (bahanArr.length > 0) {
+      bahanList.innerHTML = bahanArr.map(function (b) {
+        var namaDisplay = b.nama || b.namaAsli || '';
+        var adaBahan    = cekBahanAdaDiTag(b.namaAsli || namaDisplay);
+        var icon        = adaBahan ? '✅' : '🛒';
+        return '<li class="bahan-item">' +
+          '<span class="bahan-icon">' + icon + '</span>' +
+          '<span>' + escHtml(namaDisplay) + '</span>' +
+          '</li>';
+      }).join('');
+    } else {
+      bahanList.innerHTML =
+        '<li style="font-size:0.85rem;color:#9ca3af;">Data bahan tidak tersedia.</li>';
+    }
+
+    // — Instruksi —
+    var instrList = document.getElementById('modal-instruksi-list');
+    var instrArr  = Array.isArray(detail.instruksi) ? detail.instruksi : [];
+    if (instrArr.length > 0) {
+      instrList.innerHTML = instrArr.map(function (langkah) {
+        return '<li>' + escHtml(langkah) + '</li>';
+      }).join('');
+    } else {
+      instrList.innerHTML =
+        '<li style="font-size:0.85rem;color:#9ca3af;">Instruksi tidak tersedia.</li>';
+    }
+
+    // — Tombol Simpan —
+    resetTombolSimpan();
+    if (detail.dariSimpan || isSaved(detail.id)) {
+      setTombolSimpanSudah();
+    } else {
+      var btn = document.getElementById('modal-btn-simpan');
+      btn.onclick = function () { simpanDariModal(); };
+    }
+
+    setModalState('konten');
+    bukaOverlay();
+  }
+
+  // ----------------------------------------------------------------
+  // Cek apakah bahan ada di tag input user (Halaman 1)
+  // ----------------------------------------------------------------
+  function cekBahanAdaDiTag(namaBahan) {
+    if (!namaBahan || typeof _tags === 'undefined' || _tags.length === 0) return false;
+    var lower = namaBahan.toLowerCase();
+    return _tags.some(function (t) {
+      return lower.indexOf(t.toLowerCase()) !== -1 ||
+             t.toLowerCase().indexOf(lower) !== -1;
+    });
+  }
+
+  // ----------------------------------------------------------------
+  // Simpan resep dari tombol di modal detail
+  // ----------------------------------------------------------------
+  function simpanDariModal() {
+    if (!_resepAktif) return;
+
+    var btn  = document.getElementById('modal-btn-simpan');
+    var pesan = document.getElementById('modal-pesan-simpan');
+
+    btn.disabled    = true;
+    btn.textContent = '⏳ Menyimpan...';
+    btn.style.opacity = '0.7';
+
+    google.script.run
+      .withSuccessHandler(function (res) {
+        btn.style.opacity = '1';
+
+        if (res.sukses) {
+          setTombolSimpanSudah();
+          addSavedId(_resepAktif.id);
+
+          // Sinkronisasi ikon hati di grid hasil (jika ada)
+          var hatiEl = document.getElementById('hati-' + _resepAktif.id);
+          if (hatiEl) {
+            hatiEl.textContent = '❤️';
+            hatiEl.title       = 'Sudah disimpan';
+          }
+
+          pesan.textContent        = '✅ Resep berhasil disimpan!';
+          pesan.style.color        = '#059669';
+          pesan.style.display      = 'block';
+        } else {
+          // Duplikat
+          setTombolSimpanSudah();
+          pesan.textContent   = res.pesan || 'Resep ini sudah kamu simpan sebelumnya.';
+          pesan.style.color   = '#6b7280';
+          pesan.style.display = 'block';
+        }
+      })
+      .withFailureHandler(function () {
+        btn.disabled    = false;
+        btn.textContent = '❤️ Simpan Resep';
+        btn.style.opacity = '1';
+        pesan.textContent   = 'Gagal menyimpan. Coba lagi.';
+        pesan.style.color   = '#dc2626';
+        pesan.style.display = 'block';
+        btn.onclick = function () { simpanDariModal(); };
+      })
+      .simpanResep(_resepAktif, DEVICE_ID);
+  }
+
+  // ----------------------------------------------------------------
+  // Helper: set tombol simpan ke state "sudah tersimpan"
+  // ----------------------------------------------------------------
+  function setTombolSimpanSudah() {
+    var btn = document.getElementById('modal-btn-simpan');
+    btn.disabled    = true;
+    btn.textContent = '❤️ Sudah Tersimpan';
+    btn.style.opacity = '0.65';
+    btn.style.cursor  = 'not-allowed';
+    btn.onclick       = null;
+  }
+
+  // ----------------------------------------------------------------
+  // Helper: reset tombol simpan ke state default
+  // ----------------------------------------------------------------
+  function resetTombolSimpan() {
+    var btn   = document.getElementById('modal-btn-simpan');
+    var pesan = document.getElementById('modal-pesan-simpan');
+    btn.disabled    = false;
+    btn.textContent = '❤️ Simpan Resep';
+    btn.style.opacity = '1';
+    btn.style.cursor  = 'pointer';
+    btn.onclick       = null;
+    pesan.style.display = 'none';
+    pesan.textContent   = '';
+  }
+
+  // ----------------------------------------------------------------
+  // Kontrol overlay modal
+  // ----------------------------------------------------------------
+  function bukaOverlay() {
+    var overlay = document.getElementById('modal-overlay');
+    overlay.classList.add('show');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function tutupModal() {
+    var overlay = document.getElementById('modal-overlay');
+    overlay.classList.remove('show');
+    document.body.style.overflow = '';
+    _resepAktif = null;
+    // Reset scroll ke atas
+    var box = document.getElementById('modal-box');
+    if (box) box.scrollTop = 0;
+  }
+
+  function tutupModalOverlay(event) {
+    if (event.target === document.getElementById('modal-overlay')) {
+      tutupModal();
+    }
+  }
+
+  // ----------------------------------------------------------------
+  // Set state tampilan di dalam modal box
+  // ----------------------------------------------------------------
+  function setModalState(state, pesan) {
+    document.getElementById('modal-loading').style.display = 'none';
+    document.getElementById('modal-konten').style.display  = 'none';
+    document.getElementById('modal-error').style.display   = 'none';
+
+    if (state === 'loading') {
+      document.getElementById('modal-loading').style.display = 'flex';
+    } else if (state === 'konten') {
+      document.getElementById('modal-konten').style.display  = 'block';
+    } else if (state === 'error') {
+      var errEl = document.getElementById('modal-error');
+      var errPesan = document.getElementById('modal-error-pesan');
+      errEl.style.display     = 'flex';
+      if (errPesan) errPesan.textContent = pesan || 'Terjadi kesalahan.';
+    }
+  }
+
+  // ----------------------------------------------------------------
+  // Tutup modal dengan tombol Escape
+  // ----------------------------------------------------------------
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') {
+      var overlay = document.getElementById('modal-overlay');
+      if (overlay && overlay.classList.contains('show')) {
+        tutupModal();
+      }
+    }
+  });
+</script>

@@ -1,0 +1,145 @@
+<script>
+  // ================================================================
+  // ScriptHalaman2.html — Halaman 2: resep tersimpan
+  // ================================================================
+
+  // ----------------------------------------------------------------
+  // Muat resep tersimpan dari Google Sheet berdasar device ID
+  // ----------------------------------------------------------------
+  function muatResepTersimpan() {
+    var grid  = document.getElementById('grid-simpan');
+    var empty = document.getElementById('empty-simpan');
+    var jml   = document.getElementById('jumlah-simpan');
+
+    grid.innerHTML         = '';
+    empty.style.display    = 'none';
+    sembunyikan('status-simpan');
+    tampilkanLoading('status-simpan', 'Memuat resep tersimpanmu...');
+
+    google.script.run
+      .withSuccessHandler(function (hasil) {
+        sembunyikan('status-simpan');
+
+        if (hasil.error) {
+          tampilkanPesan('status-simpan', '😵',
+            'Gagal memuat resep tersimpan.',
+            '', 'muatResepTersimpan()');
+          return;
+        }
+
+        var data = hasil.data || [];
+        updateSavedIds(data);
+
+        if (jml) jml.textContent = data.length > 0 ? data.length + ' resep' : '';
+
+        if (data.length === 0) {
+          empty.style.display = 'block';
+          return;
+        }
+
+        renderGridSimpan(data);
+      })
+      .withFailureHandler(function () {
+        sembunyikan('status-simpan');
+        tampilkanPesan('status-simpan', '😵',
+          'Gagal terhubung.', '', 'muatResepTersimpan()');
+      })
+      .ambilResepTersimpan(DEVICE_ID);
+  }
+
+  // ----------------------------------------------------------------
+  // Render kartu di grid tersimpan
+  // ----------------------------------------------------------------
+  function renderGridSimpan(data) {
+    var grid = document.getElementById('grid-simpan');
+    var html = '';
+
+    data.forEach(function (resep) {
+      var dataAttr = escHtml(JSON.stringify(resep));
+
+      var gambarHtml = resep.gambar
+        ? '<img src="' + escHtml(resep.gambar) + '" alt="' + escHtml(resep.judul) +
+          '" class="kartu-gambar" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'flex\';">' +
+          '<div class="kartu-gambar-placeholder" style="display:none;">🍽️</div>'
+        : '<div class="kartu-gambar-placeholder">🍽️</div>';
+
+      html +=
+        '<div class="kartu-resep" id="kartu-' + resep.id + '" onclick="bukaModalDariSimpan(' + dataAttr + ')">' +
+          gambarHtml +
+          '<div class="kartu-body">' +
+            '<p class="kartu-judul">' + escHtml(resep.judul) + '</p>' +
+            '<p style="font-size:0.72rem;color:#9ca3af;margin-bottom:6px;">' +
+              escHtml(resep.keteranganWaktu) +
+            '</p>' +
+            '<button type="button" class="btn-hapus"' +
+              ' onclick="event.stopPropagation(); hapusResep(\'' + resep.id + '\', this)">' +
+              '🗑️ Hapus' +
+            '</button>' +
+          '</div>' +
+        '</div>';
+    });
+
+    grid.innerHTML = html;
+  }
+
+  // ----------------------------------------------------------------
+  // Hapus satu resep tersimpan
+  // ----------------------------------------------------------------
+  function hapusResep(id, btnEl) {
+    btnEl.disabled    = true;
+    btnEl.textContent = '⏳';
+
+    google.script.run
+      .withSuccessHandler(function (res) {
+        if (res.sukses) {
+          var kartu = document.getElementById('kartu-' + id);
+          if (kartu) {
+            kartu.style.transition = 'opacity 0.3s, transform 0.3s';
+            kartu.style.opacity    = '0';
+            kartu.style.transform  = 'scale(0.9)';
+            setTimeout(function () {
+              kartu.remove();
+              _savedIds.delete(String(id));
+
+              // Update counter + cek empty state
+              var grid  = document.getElementById('grid-simpan');
+              var empty = document.getElementById('empty-simpan');
+              var jml   = document.getElementById('jumlah-simpan');
+              var sisa  = grid.querySelectorAll('.kartu-resep').length;
+              if (jml) jml.textContent = sisa > 0 ? sisa + ' resep' : '';
+              if (sisa === 0) {
+                empty.style.display = 'block';
+              }
+            }, 300);
+          }
+        } else {
+          btnEl.disabled    = false;
+          btnEl.textContent = '🗑️ Hapus';
+          alert(res.pesan || 'Gagal menghapus resep.');
+        }
+      })
+      .withFailureHandler(function () {
+        btnEl.disabled    = false;
+        btnEl.textContent = '🗑️ Hapus';
+        alert('Gagal menghapus. Coba lagi.');
+      })
+      .hapusResepTersimpan(id, DEVICE_ID);
+  }
+
+  // ----------------------------------------------------------------
+  // Buka modal dari kartu tersimpan — data sudah lengkap, no API call
+  // ----------------------------------------------------------------
+  function bukaModalDariSimpan(resep) {
+    tampilkanModal({
+      error      : false,
+      id         : resep.id,
+      judul      : resep.judul,
+      gambar     : resep.gambar,
+      nutrisi    : resep.nutrisi   || {},
+      bahan      : resep.bahan     || [],
+      instruksi  : resep.instruksi || [],
+      badge      : '❤️ Tersimpan',
+      dariSimpan : true
+    });
+  }
+</script>

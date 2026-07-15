@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Isi Kulkas — Masak dari Apa yang Ada</title>
+
+  <!--
+    Tailwind CDN diload paling awal di head.
+    Custom warna terracotta/cream dihandle lewat CSS variables di Style.html
+    karena GAS include() dieksekusi server-side sebelum halaman dikirim ke browser.
+  -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <?!= include('Style'); ?>
+</head>
+<body class="bg-cream min-h-screen font-sans">
+
+  <!-- ================================================================
+       HEADER
+  ================================================================ -->
+  <header class="bg-terracotta shadow-md">
+    <div class="max-w-5xl mx-auto px-4 py-4 flex flex-col items-center">
+      <h1 class="text-3xl font-bold text-white tracking-tight">🍳 Isi Kulkas</h1>
+      <p class="text-orange-100 text-sm mt-1">masak dari apa yang ada</p>
+    </div>
+  </header>
+
+  <!-- ================================================================
+       TAB NAVIGASI
+  ================================================================ -->
+  <nav class="bg-white shadow-sm sticky top-0 z-30">
+    <div class="max-w-5xl mx-auto px-4 flex gap-1 py-2">
+      <button id="tab-cari"
+        onclick="switchTab('cari')"
+        class="tab-btn active-tab px-5 py-2 rounded-full text-sm font-semibold transition-all">
+        🔍 Cari Resep
+      </button>
+      <button id="tab-simpan"
+        onclick="switchTab('simpan')"
+        class="tab-btn inactive-tab px-5 py-2 rounded-full text-sm font-semibold transition-all">
+        ❤️ Tersimpan
+      </button>
+    </div>
+  </nav>
+
+  <!-- ================================================================
+       HALAMAN 1 — CARI RESEP
+  ================================================================ -->
+  <main id="halaman-cari" class="max-w-5xl mx-auto px-4 py-6">
+
+    <!-- Input Bahan -->
+    <section class="bg-white rounded-2xl shadow p-5 mb-4">
+      <h2 class="text-lg font-bold text-terracotta mb-3">Apa yang ada di kulkasmu?</h2>
+
+      <!-- Tag input area -->
+      <div id="tag-wrapper"
+        class="flex flex-wrap gap-2 min-h-[44px] border-2 border-orange-200 rounded-xl px-3 py-2 bg-orange-50 cursor-text mb-3 transition-colors"
+        onclick="document.getElementById('bahan-input').focus()">
+        <input id="bahan-input" type="text"
+          placeholder="Ketik bahan, tekan Enter atau koma..."
+          class="flex-1 min-w-[180px] bg-transparent outline-none text-sm text-gray-700 placeholder-gray-400" />
+      </div>
+      <p id="pesan-input" class="text-red-500 text-xs mb-2" style="display:none;">
+        Isi minimal 1 bahan dulu ya 😊
+      </p>
+
+      <!-- Quick-pick chip (render server-side via GAS scriptlet) -->
+      <div class="flex flex-wrap gap-2 mb-4">
+        <span class="text-xs text-gray-500 self-center mr-1">Bahan umum:</span>
+        <? var bahanUmum = ['Telur','Ayam','Garam','Bawang putih','Bawang merah','Nasi','Tahu','Tempe','Cabai','Tomat','Minyak goreng','Gula','Kecap manis','Daun bawang','Wortel']; ?>
+        <? for (var i = 0; i < bahanUmum.length; i++) { ?>
+          <button type="button"
+            class="chip-btn text-xs px-3 py-1 rounded-full border border-orange-300 bg-orange-50 text-orange-700 transition-all"
+            onclick="tambahBahanQuick('<?= bahanUmum[i] ?>')">
+            <?= bahanUmum[i] ?>
+          </button>
+        <? } ?>
+      </div>
+
+      <!-- Filter -->
+      <div class="flex flex-wrap gap-3 mb-4">
+        <span class="text-xs text-gray-500 self-center">Filter:</span>
+        <label class="flex items-center gap-1.5 text-sm cursor-pointer select-none">
+          <input type="checkbox" id="filter-vegetarian" class="accent-terracotta" />
+          🥦 Vegetarian
+        </label>
+        <label class="flex items-center gap-1.5 text-sm cursor-pointer select-none">
+          <input type="checkbox" id="filter-halal" class="accent-terracotta" />
+          ☪️ Halal
+        </label>
+        <label class="flex items-center gap-1.5 text-sm cursor-pointer select-none">
+          <input type="checkbox" id="filter-pedas" class="accent-terracotta" />
+          🌶️ Pedas
+        </label>
+      </div>
+
+      <!-- Tombol Cari -->
+      <button id="btn-cari" type="button" onclick="cariResep()"
+        class="w-full bg-terracotta text-white font-bold py-3 rounded-xl transition-colors text-base shadow-md active:scale-95 hover:opacity-90">
+        Cari Resep 🔍
+      </button>
+    </section>
+
+    <!-- Status / Loading / Error (span full grid) -->
+    <div id="status-cari" style="display:none;"></div>
+
+    <!-- Grid Hasil Pencarian -->
+    <div id="grid-hasil" class="grid grid-cols-2 md:grid-cols-4 gap-4"></div>
+
+  </main>
+
+  <!-- ================================================================
+       HALAMAN 2 — RESEP TERSIMPAN
+  ================================================================ -->
+  <main id="halaman-simpan" class="max-w-5xl mx-auto px-4 py-6" style="display:none;">
+
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="text-lg font-bold text-terracotta">Resep Tersimpanmu</h2>
+      <span id="jumlah-simpan" class="text-sm text-gray-500"></span>
+    </div>
+
+    <!-- Status loading halaman 2 -->
+    <div id="status-simpan" style="display:none;"></div>
+
+    <!-- Grid Tersimpan -->
+    <div id="grid-simpan" class="grid grid-cols-2 md:grid-cols-4 gap-4"></div>
+
+    <!-- Empty state -->
+    <div id="empty-simpan" class="text-center py-16 text-gray-400" style="display:none;">
+      <div class="text-5xl mb-3">🍽️</div>
+      <p class="text-base font-medium">Belum ada resep tersimpan</p>
+      <p class="text-sm mt-1">Simpan resep dari halaman Cari, dan akan muncul di sini.</p>
+    </div>
+
+  </main>
+
+  <!-- ================================================================
+       MODAL DETAIL RESEP
+  ================================================================ -->
+  <div id="modal-overlay"
+    class="fixed inset-0 bg-black bg-opacity-60 z-40 items-center justify-center p-4"
+    onclick="tutupModalOverlay(event)">
+
+    <div id="modal-box"
+      class="bg-white rounded-2xl w-full max-w-lg max-h-screen overflow-y-auto shadow-2xl relative"
+      style="max-height: 90vh;"
+      onclick="event.stopPropagation()">
+
+      <!-- Loading state modal -->
+      <div id="modal-loading" class="flex flex-col items-center justify-center py-20">
+        <div class="spinner mb-4"></div>
+        <p class="text-gray-500 text-sm">Memuat detail resep...</p>
+      </div>
+
+      <!-- Konten modal -->
+      <div id="modal-konten" style="display:none;">
+
+        <!-- Foto + tombol close -->
+        <div class="relative">
+          <img id="modal-gambar" src="" alt="Foto resep"
+            class="w-full object-cover rounded-t-2xl bg-orange-100"
+            style="height: 208px;" />
+          <button type="button" onclick="tutupModal()"
+            class="absolute top-3 right-3 bg-white text-gray-700 rounded-full w-9 h-9 flex items-center justify-center shadow font-bold text-lg transition-all hover:bg-orange-50"
+            style="background: rgba(255,255,255,0.88);">
+            ✕
+          </button>
+        </div>
+
+        <div class="p-5">
+
+          <!-- Judul + badge -->
+          <div class="flex items-start gap-2 mb-4">
+            <h2 id="modal-judul" class="text-xl font-bold text-gray-800 flex-1 leading-tight"></h2>
+            <span id="modal-badge" class="badge-bahan shrink-0 mt-0.5"></span>
+          </div>
+
+          <!-- Metric nutrisi (4 kolom) -->
+          <div class="grid grid-cols-4 gap-2 mb-5">
+            <div class="nutrisi-card text-center bg-orange-50 rounded-xl p-3">
+              <div id="modal-kalori" class="text-xl font-bold text-terracotta"></div>
+              <div class="text-xs text-gray-500 mt-0.5">Kalori</div>
+            </div>
+            <div class="nutrisi-card text-center bg-orange-50 rounded-xl p-3">
+              <div id="modal-protein" class="text-xl font-bold text-terracotta"></div>
+              <div class="text-xs text-gray-500 mt-0.5">Protein</div>
+            </div>
+            <div class="nutrisi-card text-center bg-orange-50 rounded-xl p-3">
+              <div id="modal-lemak" class="text-xl font-bold text-terracotta"></div>
+              <div class="text-xs text-gray-500 mt-0.5">Lemak</div>
+            </div>
+            <div class="nutrisi-card text-center bg-orange-50 rounded-xl p-3">
+              <div id="modal-karbo" class="text-xl font-bold text-terracotta"></div>
+              <div class="text-xs text-gray-500 mt-0.5">Karbo</div>
+            </div>
+          </div>
+
+          <!-- Daftar bahan -->
+          <h3 class="font-bold text-gray-700 mb-2">🛒 Bahan-bahan</h3>
+          <ul id="modal-bahan-list" class="mb-5 space-y-1"></ul>
+
+          <!-- Langkah masak -->
+          <h3 class="font-bold text-gray-700 mb-2">👨‍🍳 Cara Memasak</h3>
+          <ol id="modal-instruksi-list" class="mb-6 space-y-2 list-decimal list-inside text-sm text-gray-700 leading-relaxed"></ol>
+
+          <!-- Tombol Simpan Resep -->
+          <button id="modal-btn-simpan" type="button"
+            class="w-full bg-terracotta text-white font-bold py-3 rounded-xl transition-colors text-base shadow-md active:scale-95 hover:opacity-90">
+            ❤️ Simpan Resep
+          </button>
+
+          <!-- Pesan feedback setelah simpan -->
+          <p id="modal-pesan-simpan" class="text-center text-sm mt-2" style="display:none;"></p>
+
+        </div>
+      </div>
+
+      <!-- Error state modal -->
+      <div id="modal-error" class="flex flex-col items-center justify-center py-16 px-6 text-center" style="display:none;">
+        <div class="text-4xl mb-3">😵</div>
+        <p id="modal-error-pesan" class="text-gray-600 text-sm mb-4"></p>
+        <button type="button" onclick="tutupModal()"
+          class="px-5 py-2 rounded-full bg-orange-100 text-terracotta font-semibold text-sm hover:bg-orange-200">
+          Tutup
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ================================================================
+       SCRIPT INCLUDES (urutan penting: Shared dulu, lalu per-halaman)
+  ================================================================ -->
+  <?!= include('ScriptShared'); ?>
+  <?!= include('ScriptHalaman1'); ?>
+  <?!= include('ScriptHalaman2'); ?>
+  <?!= include('ScriptModal'); ?>
+
+</body>
+</html>
