@@ -1,20 +1,13 @@
 <script>
   // ================================================================
-  // ScriptHalaman1.html — Halaman 1: input bahan, filter, cari resep
+  // ScriptHalaman1.html
   // ================================================================
 
-  // ----------------------------------------------------------------
-  // State: daftar tag bahan yang sudah diketik user
-  // ----------------------------------------------------------------
   var _tags = [];
 
-  // ----------------------------------------------------------------
-  // Setup keyboard handler untuk input tag bahan
-  // ----------------------------------------------------------------
   window.addEventListener('load', function () {
     var input = document.getElementById('bahan-input');
     if (!input) return;
-
     input.addEventListener('keydown', function (e) {
       if (e.key === 'Enter' || e.key === ',') {
         e.preventDefault();
@@ -27,24 +20,19 @@
     });
   });
 
-  // ----------------------------------------------------------------
-  // Manajemen tag bahan
-  // ----------------------------------------------------------------
   function tambahTag(teks) {
     teks = teks.trim();
     if (!teks) return;
     var lower = teks.toLowerCase();
     for (var i = 0; i < _tags.length; i++) {
-      if (_tags[i].toLowerCase() === lower) return; // hindari duplikat
+      if (_tags[i].toLowerCase() === lower) return;
     }
     _tags.push(teks);
     renderTags();
     sembunyikanPesanInput();
   }
 
-  function tambahBahanQuick(nama) {
-    tambahTag(nama);
-  }
+  function tambahBahanQuick(nama) { tambahTag(nama); }
 
   function hapusTag(index) {
     _tags.splice(index, 1);
@@ -55,24 +43,18 @@
     var wrapper = document.getElementById('tag-wrapper');
     var input   = document.getElementById('bahan-input');
     if (!wrapper || !input) return;
-
-    // Hapus elemen tag lama, biarkan input tetap
     Array.prototype.slice.call(wrapper.querySelectorAll('.tag-bahan')).forEach(function (el) {
       el.remove();
     });
-
-    // Buat ulang tag sebelum input
     _tags.forEach(function (teks, idx) {
-      var span       = document.createElement('span');
+      var span = document.createElement('span');
       span.className = 'tag-bahan';
-
       var teksNode = document.createTextNode(teks);
-      var btn      = document.createElement('button');
-      btn.type        = 'button';
-      btn.title       = 'Hapus ' + teks;
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.title = 'Hapus';
       btn.textContent = '×';
       btn.setAttribute('onclick', 'hapusTag(' + idx + ')');
-
       span.appendChild(teksNode);
       span.appendChild(btn);
       wrapper.insertBefore(span, input);
@@ -80,25 +62,24 @@
   }
 
   function sembunyikanPesanInput() {
-    var el      = document.getElementById('pesan-input');
+    var el = document.getElementById('pesan-input');
     var wrapper = document.getElementById('tag-wrapper');
-    if (el)      el.style.display = 'none';
+    if (el) el.style.display = 'none';
     if (wrapper) wrapper.style.borderColor = '';
   }
 
-  // ----------------------------------------------------------------
-  // Tombol "Cari Resep" — validasi + panggil backend
-  // ----------------------------------------------------------------
+  // ── Cari Resep ──────────────────────────────────────────────────
   function cariResep() {
-    // Validasi: minimal 1 bahan
     if (_tags.length === 0) {
-      var pesan   = document.getElementById('pesan-input');
+      var pesan = document.getElementById('pesan-input');
       var wrapper = document.getElementById('tag-wrapper');
       if (pesan)   pesan.style.display = 'block';
       if (wrapper) {
-        wrapper.style.borderColor = '#f87171'; // merah sementara
+        wrapper.style.borderColor = 'var(--error-text)';
+        wrapper.style.boxShadow   = '0 0 0 3px rgba(153,27,27,0.08)';
         setTimeout(function () {
-          if (wrapper) wrapper.style.borderColor = '';
+          wrapper.style.borderColor = '';
+          wrapper.style.boxShadow   = '';
         }, 2000);
       }
       document.getElementById('bahan-input').focus();
@@ -111,84 +92,80 @@
       pedas      : document.getElementById('filter-pedas').checked
     };
 
-    // Reset UI sebelum cari
     document.getElementById('grid-hasil').innerHTML = '';
     tampilkanLoading('status-cari', 'Mencari resep untukmu...');
 
-    var btn     = document.getElementById('btn-cari');
+    var btn = document.getElementById('btn-cari');
     btn.disabled    = true;
     btn.textContent = 'Mencari...';
 
     google.script.run
       .withSuccessHandler(function (hasil) {
         btn.disabled    = false;
-        btn.textContent = 'Cari Resep 🔍';
+        btn.textContent = 'Cari Resep';
         sembunyikan('status-cari');
         renderHasilCari(hasil, filter);
       })
-      .withFailureHandler(function (err) {
+      .withFailureHandler(function () {
         btn.disabled    = false;
-        btn.textContent = 'Cari Resep 🔍';
-        tampilkanPesan('status-cari', '😵', 'Gagal terhubung, coba lagi.', String(err || ''), 'cariResep()');
+        btn.textContent = 'Cari Resep';
+        tampilkanPesan('status-cari', 'error', 'Gagal terhubung', 'Periksa koneksi internet kamu dan coba lagi.', 'cariResep()');
       })
       .cariResep(_tags, filter);
   }
 
-  // ----------------------------------------------------------------
-  // Render grid kartu hasil pencarian
-  // ----------------------------------------------------------------
+  // ── Render hasil pencarian ──────────────────────────────────────
   function renderHasilCari(hasil, filter) {
     var grid = document.getElementById('grid-hasil');
 
     if (hasil.error) {
       if (hasil.tipe === 'quota_habis') {
-        tampilkanPesan('status-cari', '😮‍💨', hasil.pesan, '', null);
+        tampilkanPesan('status-cari', 'warn', 'Kuota harian habis', hasil.pesan, null);
       } else {
-        tampilkanPesan('status-cari', '😵', hasil.pesan || 'Terjadi kesalahan.', '', 'cariResep()');
+        tampilkanPesan('status-cari', 'error', 'Gagal memuat resep', hasil.pesan, 'cariResep()');
       }
       return;
     }
 
     var data = hasil.data || [];
 
-    // Tampilkan info filter aktif (vegetarian/halal butuh cek detail)
     if ((filter.vegetarian || filter.halal) && data.length > 0) {
-      tampilkanPesan('status-cari', 'ℹ️',
-        'Filter aktif',
-        'Info vegetarian & halal bisa dilihat di detail setiap resep.',
-        null);
+      tampilkanPesan('status-cari', 'info', 'Filter aktif',
+        'Info vegetarian & halal tersedia di detail setiap resep.', null);
     }
 
     if (data.length === 0) {
-      tampilkanPesan('status-cari', '🥺',
-        'Belum nemu resep yang cocok',
-        'Coba tambah bahan lain atau kurangi filter.',
-        null);
+      tampilkanPesan('status-cari', 'muted', 'Tidak ada resep yang cocok',
+        'Coba tambah bahan lain atau kurangi filter.', null);
       return;
     }
+
+    var PLACEHOLDER_SVG =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="32" height="32">' +
+        '<path d="M3 3h18v18H3zM3 9h18M9 21V9"/>' +
+      '</svg>';
 
     var html = '';
     data.forEach(function (resep) {
       var badgeClass = resep.missing === 0 ? 'badge-lengkap' : 'badge-kurang';
-      var hatiIcon   = isSaved(resep.id) ? '❤️' : '🤍';
-      var hatiTitle  = isSaved(resep.id) ? 'Sudah disimpan' : 'Simpan resep';
-
-      // Data resep di-encode untuk atribut onclick
-      var dataJson = escHtml(JSON.stringify(resep));
+      var hatiSaved  = isSaved(resep.id);
+      var dataJson   = escHtml(JSON.stringify(resep));
 
       var gambarHtml = resep.gambar
-        ? '<img src="' + escHtml(resep.gambar) + '" alt="' + escHtml(resep.judul) +
-          '" class="kartu-gambar" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'flex\';">' +
-          '<div class="kartu-gambar-placeholder" style="display:none;">🍽️</div>'
-        : '<div class="kartu-gambar-placeholder">🍽️</div>';
+        ? '<img src="' + escHtml(resep.gambar) + '" alt="" class="kartu-gambar"' +
+          ' onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'flex\';">' +
+          '<div class="kartu-gambar-placeholder" style="display:none;">' + PLACEHOLDER_SVG + '</div>'
+        : '<div class="kartu-gambar-placeholder">' + PLACEHOLDER_SVG + '</div>';
 
       html +=
-        '<div class="kartu-resep" onclick="bukaModal(' + resep.id + ', ' + dataJson + ')">' +
+        '<div class="kartu-resep" onclick="bukaModal(' + resep.id + ',' + dataJson + ')">' +
           gambarHtml +
           '<button type="button" class="btn-hati" id="hati-' + resep.id + '"' +
-            ' onclick="event.stopPropagation(); quickSave(' + dataJson + ', this)"' +
-            ' title="' + hatiTitle + '">' +
-            hatiIcon +
+            ' onclick="event.stopPropagation();quickSave(' + dataJson + ',this)"' +
+            ' title="' + (hatiSaved ? 'Tersimpan' : 'Simpan resep') + '">' +
+            (hatiSaved
+              ? '<svg viewBox="0 0 24 24" fill="#C2522B" stroke="#C2522B" stroke-width="1.5" width="15" height="15"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>'
+              : '<svg viewBox="0 0 24 24" fill="none" stroke="#6B5744" stroke-width="1.8" width="15" height="15"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>') +
           '</button>' +
           '<div class="kartu-body">' +
             '<p class="kartu-judul">' + escHtml(resep.judul) + '</p>' +
@@ -200,45 +177,34 @@
     grid.innerHTML = html;
   }
 
-  // ----------------------------------------------------------------
-  // Quick-save dari ikon hati di kartu (tanpa buka modal)
-  // ----------------------------------------------------------------
+  // ── Quick save dari ikon hati ────────────────────────────────────
+  var HEART_FILLED  = '<svg viewBox="0 0 24 24" fill="#C2522B" stroke="#C2522B" stroke-width="1.5" width="15" height="15"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>';
+  var HEART_OUTLINE = '<svg viewBox="0 0 24 24" fill="none" stroke="#6B5744" stroke-width="1.8" width="15" height="15"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>';
+
   function quickSave(resepRingkas, btnEl) {
-    if (isSaved(resepRingkas.id)) {
-      btnEl.title = 'Sudah disimpan';
-      return;
-    }
+    if (isSaved(resepRingkas.id)) return;
+    btnEl.innerHTML  = '<div class="spinner" style="width:14px;height:14px;border-width:2px;"></div>';
+    btnEl.disabled   = true;
 
-    btnEl.textContent = '⏳';
-    btnEl.disabled    = true;
-
-    // Perlu ambil detail lengkap dulu sebelum simpan
     google.script.run
       .withSuccessHandler(function (detail) {
-        if (detail.error) {
-          btnEl.textContent = '🤍';
-          btnEl.disabled    = false;
-          return;
-        }
+        if (detail.error) { btnEl.innerHTML = HEART_OUTLINE; btnEl.disabled = false; return; }
         google.script.run
-          .withSuccessHandler(function (res) {
-            btnEl.disabled = false;
-            if (res.sukses || !res.sukses) {
-              // Berhasil simpan ATAU duplikat → tampilkan hati merah
-              btnEl.textContent = '❤️';
-              btnEl.title       = 'Sudah disimpan';
-              addSavedId(resepRingkas.id);
-            }
+          .withSuccessHandler(function () {
+            btnEl.innerHTML = HEART_FILLED;
+            btnEl.disabled  = false;
+            btnEl.title     = 'Tersimpan';
+            addSavedId(resepRingkas.id);
           })
           .withFailureHandler(function () {
-            btnEl.textContent = '🤍';
-            btnEl.disabled    = false;
+            btnEl.innerHTML = HEART_OUTLINE;
+            btnEl.disabled  = false;
           })
           .simpanResep(detail, DEVICE_ID);
       })
       .withFailureHandler(function () {
-        btnEl.textContent = '🤍';
-        btnEl.disabled    = false;
+        btnEl.innerHTML = HEART_OUTLINE;
+        btnEl.disabled  = false;
       })
       .ambilDetailResep(resepRingkas.id);
   }

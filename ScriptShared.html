@@ -1,27 +1,19 @@
 <script>
   // ================================================================
-  // ScriptShared.html — helper bersama semua halaman
+  // ScriptShared.html
   // ================================================================
 
-  // ----------------------------------------------------------------
-  // Device ID — generate sekali, simpan di localStorage
-  // ----------------------------------------------------------------
   var DEVICE_ID = (function () {
     var key = 'isikulkas_device_id';
     var id  = localStorage.getItem(key);
     if (!id) {
-      id = 'dev_'
-        + Math.random().toString(36).slice(2, 11)
-        + '_'
-        + Date.now().toString(36);
+      id = 'dev_' + Math.random().toString(36).slice(2, 11) + '_' + Date.now().toString(36);
       localStorage.setItem(key, id);
     }
     return id;
   })();
 
-  // ----------------------------------------------------------------
-  // Tab navigation — pakai display:none/block bukan Tailwind hidden
-  // ----------------------------------------------------------------
+  // ── Tab navigation ──────────────────────────────────────────────
   function switchTab(tab) {
     var halamanCari   = document.getElementById('halaman-cari');
     var halamanSimpan = document.getElementById('halaman-simpan');
@@ -31,102 +23,82 @@
     if (tab === 'cari') {
       halamanCari.style.display   = 'block';
       halamanSimpan.style.display = 'none';
-      tabCari.className   = 'tab-btn active-tab px-5 py-2 rounded-full text-sm font-semibold transition-all';
-      tabSimpan.className = 'tab-btn inactive-tab px-5 py-2 rounded-full text-sm font-semibold transition-all';
+      tabCari.className   = 'tab-btn active-tab';
+      tabSimpan.className = 'tab-btn inactive-tab';
     } else {
       halamanCari.style.display   = 'none';
       halamanSimpan.style.display = 'block';
-      tabCari.className   = 'tab-btn inactive-tab px-5 py-2 rounded-full text-sm font-semibold transition-all';
-      tabSimpan.className = 'tab-btn active-tab px-5 py-2 rounded-full text-sm font-semibold transition-all';
+      tabCari.className   = 'tab-btn inactive-tab';
+      tabSimpan.className = 'tab-btn active-tab';
       muatResepTersimpan();
     }
   }
 
-  // ----------------------------------------------------------------
-  // Helper: tampilkan loading spinner di container
-  // ----------------------------------------------------------------
+  // ── Helper: loading spinner ─────────────────────────────────────
   function tampilkanLoading(containerId, pesan) {
-    pesan    = pesan || 'Sedang memuat...';
-    var el   = document.getElementById(containerId);
+    var el = document.getElementById(containerId);
     if (!el) return;
     el.innerHTML =
-      '<div class="kotak-status">' +
-        '<div class="spinner" style="margin:0 auto 12px;"></div>' +
-        '<p style="color:#6b7280;font-size:0.875rem;">' + escHtml(pesan) + '</p>' +
+      '<div class="status-box">' +
+        '<div class="spinner" style="margin-bottom:14px;"></div>' +
+        '<p class="status-sub">' + escHtml(pesan || 'Memuat...') + '</p>' +
       '</div>';
     el.style.display = 'block';
   }
 
-  // ----------------------------------------------------------------
-  // Helper: tampilkan pesan (error / kosong / info)
-  // ----------------------------------------------------------------
-  function tampilkanPesan(containerId, emoji, judul, sub, tombolRetryFn) {
+  // ── Helper: pesan status ────────────────────────────────────────
+  function tampilkanPesan(containerId, tipe, judul, sub, retryFn) {
+    // tipe: 'error' | 'warn' | 'info' | 'muted'
     var el = document.getElementById(containerId);
     if (!el) return;
-    var tombolHtml = '';
-    if (tombolRetryFn) {
-      tombolHtml =
-        '<br><button type="button" onclick="' + tombolRetryFn + '" ' +
-        'style="margin-top:12px;padding:6px 20px;border-radius:9999px;' +
-        'background:var(--terracotta);color:#fff;font-size:0.875rem;font-weight:600;border:none;cursor:pointer;">' +
-        'Coba lagi</button>';
-    }
+
+    var icons = {
+      error: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="22" height="22"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>',
+      warn : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="22" height="22"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+      info : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="22" height="22"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>',
+      muted: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="22" height="22"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>'
+    };
+
+    var tombolHtml = retryFn
+      ? '<br><button type="button" class="btn-retry" onclick="' + retryFn + '">Coba lagi</button>'
+      : '';
+
     el.innerHTML =
-      '<div class="kotak-status">' +
-        '<div style="font-size:2.5rem;margin-bottom:8px;">' + emoji + '</div>' +
-        '<p style="font-weight:600;color:#374151;">' + escHtml(judul) + '</p>' +
-        (sub ? '<p style="font-size:0.875rem;color:#6b7280;margin-top:4px;">' + escHtml(sub) + '</p>' : '') +
+      '<div class="status-box">' +
+        '<div class="status-box-icon ' + (tipe || 'muted') + '">' + (icons[tipe] || icons.muted) + '</div>' +
+        '<p class="status-title">' + escHtml(judul) + '</p>' +
+        (sub ? '<p class="status-sub">' + escHtml(sub) + '</p>' : '') +
         tombolHtml +
       '</div>';
     el.style.display = 'block';
   }
 
-  // ----------------------------------------------------------------
-  // Helper: sembunyikan elemen
-  // ----------------------------------------------------------------
   function sembunyikan(id) {
     var el = document.getElementById(id);
     if (el) el.style.display = 'none';
   }
 
-  // ----------------------------------------------------------------
-  // Helper: format angka nutrisi dengan satuan
-  // ----------------------------------------------------------------
   function formatNutrisi(angka, satuan) {
-    satuan = satuan || '';
-    return (angka || 0) + satuan;
+    return (angka || 0) + (satuan || '');
   }
 
-  // ----------------------------------------------------------------
-  // Helper: escape HTML — cegah XSS dari data API
-  // ----------------------------------------------------------------
   function escHtml(str) {
     if (str === null || str === undefined) return '';
     return String(str)
-      .replace(/&/g,  '&amp;')
-      .replace(/</g,  '&lt;')
-      .replace(/>/g,  '&gt;')
-      .replace(/"/g,  '&quot;')
-      .replace(/'/g,  '&#39;');
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 
-  // ----------------------------------------------------------------
-  // Daftar ID resep yang sudah disimpan (cache lokal di browser)
-  // Dipakai untuk sinkronisasi ikon hati di grid hasil pencarian
-  // ----------------------------------------------------------------
+  // ── Saved IDs cache ─────────────────────────────────────────────
   var _savedIds = new Set();
 
   function updateSavedIds(arr) {
-    _savedIds = new Set((arr || []).map(function (r) {
-      return String(r.id);
-    }));
+    _savedIds = new Set((arr || []).map(function (r) { return String(r.id); }));
   }
 
-  function isSaved(id) {
-    return _savedIds.has(String(id));
-  }
-
-  function addSavedId(id) {
-    _savedIds.add(String(id));
-  }
+  function isSaved(id)  { return _savedIds.has(String(id)); }
+  function addSavedId(id) { _savedIds.add(String(id)); }
 </script>
