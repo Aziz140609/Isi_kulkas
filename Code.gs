@@ -35,19 +35,28 @@ function cariResep(bahan, filter) {
       return { error: true, tipe: 'input_kosong', pesan: 'Isi minimal 1 bahan dulu ya' };
     }
 
-    var cacheKey = 'cari_' + bahan.sort().join(',') + '_' + JSON.stringify(filter);
+    var cacheKey = 'cari_' + bahan.slice().sort().join(',') + '_' + JSON.stringify(filter);
     var cache    = CacheService.getScriptCache();
     var cached   = cache.get(cacheKey);
     if (cached) {
       return JSON.parse(cached);
     }
 
-    var bahanStr = bahan.join(',');
+    // -------------------------------------------------------------
+    // FIX UTAMA: Spoonacular cuma ngerti nama bahan Bahasa Inggris.
+    // Bahan yang diinput user (Bahasa Indonesia) HARUS diterjemahkan
+    // dulu, kalau tidak, matching-nya ngaco dan hasil jadi random.
+    // -------------------------------------------------------------
+    var bahanInggris = bahan.map(function (b) {
+      return terjemahkanTeks(b, 'id', 'en');
+    });
+    var bahanStr = bahanInggris.join(',');
+
     var url = 'https://api.spoonacular.com/recipes/findByIngredients'
       + '?ingredients=' + encodeURIComponent(bahanStr)
       + '&number=20'
       + '&ranking=1'
-      + '&ignorePantry=true'
+      + '&ignorePantry=false'
       + '&apiKey=' + SPOONACULAR_API_KEY;
 
     var response = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
@@ -63,17 +72,46 @@ function cariResep(bahan, filter) {
     var data  = JSON.parse(response.getContentText());
     var hasil = [];
 
+    // Batas maksimal bahan yang boleh "kurang" dinaikkan agar bahan pantry
+    // (garam, minyak, dll) tetap terhitung namun tidak memfilter habis resep.
+    var MAX_BAHAN_KURANG = 15;
+
+    // Bulk translation for used and missed ingredients to avoid timeout
+    var validRecipes = [];
+    var textsToTranslate = [];
+    
     for (var i = 0; i < data.length; i++) {
       var item = data[i];
-
-      // Filter diet — butuh endpoint detail; untuk filter ringan pakai title scan
-      // Filter Vegetarian & Halal butuh panggil detail (dihandle di frontend lewat badge saja)
-      // Filter Pedas: skip untuk sekarang (Spoonacular tidak ada parameter pedas langsung)
-
       var missingCount = item.missedIngredientCount || 0;
+      if (missingCount > MAX_BAHAN_KURANG) continue;
+      
+      validRecipes.push(item);
+      
+      var used = (item.usedIngredients || []).map(function(b){return b.name;}).join(', ');
+      var missed = (item.missedIngredients || []).map(function(b){return b.name;}).join(', ');
+      textsToTranslate.push((used || '-') + ' | ' + (missed || '-'));
+    }
+    
+    var translatedTexts = [];
+    if (textsToTranslate.length > 0) {
+      var bulkText = textsToTranslate.join(' || ');
+      var bulkTranslated = terjemahkanTeks(bulkText, 'en', 'id');
+      translatedTexts = bulkTranslated.split(/\s*\|\|\s*/);
+    }
+
+    for (var i = 0; i < validRecipes.length; i++) {
+      var item = validRecipes[i];
+      var missingCount = item.missedIngredientCount || 0;
+
       var badge = missingCount === 0
-        ? 'Bahan lengkap'
-        : 'Kurang ' + missingCount + ' bahan';
+        ? 'Bisa dimasak tanpa bahan ekstra'
+        : 'Perlu beli ' + missingCount + ' bahan';
+        
+      var transParts = (translatedTexts[i] || '- | -').split(/\s*\|\s*/);
+      var usedIndo = (transParts[0] && transParts[0] !== '-') ? transParts[0] : '';
+      var missedIndo = (transParts[1] && transParts[1] !== '-') ? transParts[1] : '';
+
+      var usedIds = (item.usedIngredients || []).map(function(b){return b.id;});
 
       hasil.push({
         id       : item.id,
@@ -81,11 +119,14 @@ function cariResep(bahan, filter) {
         gambar   : item.image || '',
         badge    : badge,
         missing  : missingCount,
-        usedCount: item.usedIngredientCount || 0
+        usedCount: item.usedIngredientCount || 0,
+        usedIndo : usedIndo,
+        missedIndo: missedIndo,
+        usedIds  : usedIds
       });
     }
 
-    // Urutkan: bahan lengkap dulu
+    // Urutkan: bahan lengkap dulu (paling sedikit kurang di atas)
     hasil.sort(function (a, b) { return a.missing - b.missing; });
 
     var output = { error: false, data: hasil };
@@ -97,6 +138,85 @@ function cariResep(bahan, filter) {
     return { error: true, tipe: 'network_error', pesan: 'Gagal terhubung, coba lagi.' };
   }
 }
+
+// -----------------------------------------------------------------------
+// cariResepByNama — cari resep dari nama makanan
+// -----------------------------------------------------------------------
+function cariResepByNama(namaMakanan) {
+  try {
+    if (!namaMakanan || namaMakanan.trim() === '') {
+      return { error: true, tipe: 'input_kosong', pesan: 'Ketik nama masakan dulu ya' };
+    }
+
+    var cacheKey = 'cari_nama_' + namaMakanan.trim().toLowerCase();
+    var cache    = CacheService.getScriptCache();
+    var cached   = cache.get(cacheKey);
+    if (cached) {
+      return JSON.parse(cached);
+    }
+
+    // Translate ke Inggris
+    var queryInggris = terjemahkanTeks(namaMakanan, 'id', 'en');
+
+    var url = 'https://api.spoonacular.com/recipes/complexSearch'
+      + '?query=' + encodeURIComponent(queryInggris)
+      + '&number=20'
+      + '&apiKey=' + SPOONACULAR_API_KEY;
+
+    var response = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+    var code     = response.getResponseCode();
+
+    if (code === 402) {
+      return { error: true, tipe: 'quota_habis', pesan: 'Kuota pencarian resep hari ini udah habis. Coba lagi besok ya!' };
+    }
+    if (code !== 200) {
+      return { error: true, tipe: 'network_error', pesan: 'Gagal terhubung, coba lagi.' };
+    }
+
+    var data  = JSON.parse(response.getContentText());
+    var hasil = [];
+    var validRecipes = data.results || [];
+
+    // Translate judul secara bulk (opsional, tapi baik untuk UI)
+    var titlesToTranslate = [];
+    for (var i = 0; i < validRecipes.length; i++) {
+      titlesToTranslate.push(validRecipes[i].title || '');
+    }
+    
+    var translatedTitles = [];
+    if (titlesToTranslate.length > 0) {
+      var bulkText = titlesToTranslate.join(' || ');
+      var bulkTranslated = terjemahkanTeks(bulkText, 'en', 'id');
+      translatedTitles = bulkTranslated.split(/\s*\|\|\s*/);
+    }
+    
+    for (var i = 0; i < validRecipes.length; i++) {
+      var item = validRecipes[i];
+      var judulIndo = translatedTitles[i] && translatedTitles[i] !== '-' ? translatedTitles[i] : item.title;
+
+      hasil.push({
+        id       : item.id,
+        judul    : judulIndo,
+        gambar   : item.image || '',
+        badge    : '',
+        missing  : 0,
+        usedCount: 0,
+        usedIndo : '',
+        missedIndo: '',
+        usedIds  : []
+      });
+    }
+
+    var output = { error: false, data: hasil };
+    cache.put(cacheKey, JSON.stringify(output), 3600); // cache 1 jam
+    return output;
+
+  } catch (err) {
+    Logger.log('cariResepByNama error: ' + err.message);
+    return { error: true, tipe: 'network_error', pesan: 'Gagal terhubung, coba lagi.' };
+  }
+}
+
 
 // -----------------------------------------------------------------------
 // ambilDetailResep — ambil detail lengkap satu resep
@@ -192,10 +312,12 @@ function ambilDetailResep(id) {
 // -----------------------------------------------------------------------
 // terjemahkanTeks — translate EN → ID (hanya dipanggil dari backend)
 // -----------------------------------------------------------------------
-function terjemahkanTeks(teks) {
+function terjemahkanTeks(teks, dari, ke) {
+  dari = dari || 'en';
+  ke   = ke   || 'id';
   if (!teks || teks.trim() === '') return teks;
   try {
-    return LanguageApp.translate(teks, 'en', 'id');
+    return LanguageApp.translate(teks, dari, ke);
   } catch (err) {
     Logger.log('terjemahkanTeks error: ' + err.message);
     return teks; // fallback ke teks asli jika gagal

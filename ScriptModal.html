@@ -19,6 +19,7 @@
         }
         detail.badge     = resepRingkas ? (resepRingkas.badge || '') : '';
         detail.badgeTipe = resepRingkas && resepRingkas.missing === 0 ? 'lengkap' : 'kurang';
+        detail.usedIds   = resepRingkas ? (resepRingkas.usedIds || []) : [];
         tampilkanModal(detail);
       })
       .withFailureHandler(function () {
@@ -69,7 +70,14 @@
     if (bahanArr.length > 0) {
       bahanList.innerHTML = bahanArr.map(function (b) {
         var nama    = b.nama || b.namaAsli || '';
-        var ada     = cekBahanAdaDiTag(b.namaAsli || nama);
+        
+        var ada = false;
+        if (detail.usedIds && detail.usedIds.length > 0) {
+          ada = detail.usedIds.indexOf(b.id) !== -1;
+        } else {
+          ada = cekBahanAdaDiTag(nama);
+        }
+        
         var dotKls  = ada ? 'ada' : 'tidak';
         var dotTeks = ada ? '✓' : '·';
         return '<li class="bahan-item">' +

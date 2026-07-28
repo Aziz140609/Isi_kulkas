@@ -157,6 +157,14 @@
           '<div class="kartu-gambar-placeholder" style="display:none;">' + PLACEHOLDER_SVG + '</div>'
         : '<div class="kartu-gambar-placeholder">' + PLACEHOLDER_SVG + '</div>';
 
+      var infoBahanHtml = '';
+      if (resep.usedIndo) {
+        infoBahanHtml += '<div style="font-size: 0.75rem; margin-top: 6px; color: var(--success-text);">✓ Terpakai: ' + escHtml(resep.usedIndo) + '</div>';
+      }
+      if (resep.missedIndo) {
+        infoBahanHtml += '<div style="font-size: 0.75rem; margin-top: 2px; color: var(--error-text);">✗ Kurang: ' + escHtml(resep.missedIndo) + '</div>';
+      }
+
       html +=
         '<div class="kartu-resep" onclick="bukaModal(' + resep.id + ',' + dataJson + ')">' +
           gambarHtml +
@@ -170,6 +178,7 @@
           '<div class="kartu-body">' +
             '<p class="kartu-judul">' + escHtml(resep.judul) + '</p>' +
             '<span class="badge-bahan ' + badgeClass + '">' + escHtml(resep.badge) + '</span>' +
+            infoBahanHtml +
           '</div>' +
         '</div>';
     });
