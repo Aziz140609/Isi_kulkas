@@ -35,7 +35,24 @@ function cariResep(bahan, filter) {
       return { error: true, tipe: 'input_kosong', pesan: 'Isi minimal 1 bahan dulu ya' };
     }
 
-    var cacheKey = 'cari_' + bahan.slice().sort().join(',') + '_' + JSON.stringify(filter);
+    // Daftar bumbu dasar yang akan diabaikan agar tidak mendominasi pencarian
+    var bumbuDasar = [
+      'garam', 'gula', 'air', 'minyak', 'minyak goreng', 'merica', 'lada', 
+      'kecap', 'kecap manis', 'kecap asin', 'penyedap', 'penyedap rasa', 'kaldu', 'kaldu bubuk', 
+      'msg', 'micin', 'ketumbar', 'kunyit', 'jahe', 'lengkuas', 'daun salam', 'daun jeruk', 'sereh', 'serai'
+    ];
+    
+    // Filter bahan untuk membuang bumbu dasar
+    var bahanUtama = bahan.filter(function(b) {
+      return bumbuDasar.indexOf(b.toLowerCase().trim()) === -1;
+    });
+
+    // Jika semua bahan ternyata bumbu dasar, fallback gunakan bahan asli
+    if (bahanUtama.length === 0) {
+      bahanUtama = bahan; 
+    }
+
+    var cacheKey = 'cari_' + bahanUtama.slice().sort().join(',') + '_' + JSON.stringify(filter);
     var cache    = CacheService.getScriptCache();
     var cached   = cache.get(cacheKey);
     if (cached) {
@@ -47,7 +64,7 @@ function cariResep(bahan, filter) {
     // Bahan yang diinput user (Bahasa Indonesia) HARUS diterjemahkan
     // dulu, kalau tidak, matching-nya ngaco dan hasil jadi random.
     // -------------------------------------------------------------
-    var bahanInggris = bahan.map(function (b) {
+    var bahanInggris = bahanUtama.map(function (b) {
       return terjemahkanTeks(b, 'id', 'en');
     });
     var bahanStr = bahanInggris.join(',');
@@ -56,7 +73,7 @@ function cariResep(bahan, filter) {
       + '?ingredients=' + encodeURIComponent(bahanStr)
       + '&number=20'
       + '&ranking=1'
-      + '&ignorePantry=false'
+      + '&ignorePantry=true'
       + '&apiKey=' + SPOONACULAR_API_KEY;
 
     var response = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
@@ -72,9 +89,9 @@ function cariResep(bahan, filter) {
     var data  = JSON.parse(response.getContentText());
     var hasil = [];
 
-    // Batas maksimal bahan yang boleh "kurang" dinaikkan agar bahan pantry
-    // (garam, minyak, dll) tetap terhitung namun tidak memfilter habis resep.
-    var MAX_BAHAN_KURANG = 15;
+    // Batas maksimal bahan tambahan yang boleh kurang dari yang dimiliki user.
+    // Sudah menggunakan ignorePantry=true, jadi missing count lebih akurat.
+    var MAX_BAHAN_KURANG = 5;
 
     // Bulk translation for used and missed ingredients to avoid timeout
     var validRecipes = [];
