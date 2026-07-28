@@ -1,0 +1,43 @@
+# ============================
+# Google Apps Script / Clasp
+# ============================
+
+# File konfigurasi clasp yang mengandung scriptId (SENSITIF - jangan di-push!)
+.clasp.json
+
+# Node modules (jika pakai npm)
+node_modules/
+
+# ============================
+# OS Generated Files
+# ============================
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# ============================
+# Editor / IDE
+# ============================
+
+# VS Code
+.vscode/
+*.code-workspace
+
+# JetBrains
+.idea/
+*.iml
+
+# ============================
+# Log & Temp Files
+# ============================
+*.log
+*.tmp
+*.temp
