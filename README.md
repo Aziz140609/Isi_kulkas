@@ -12,6 +12,14 @@ Sering kali kita punya beberapa bahan di kulkas tapi bingung mau dimasak jadi ap
 
 ---
 
+## 🎬 Video Demo
+
+Tonton video demo aplikasi di bawah ini:
+
+[![Video Demo Isi Kulkas](https://img.youtube.com/vi/aelWEOLb4Bw/0.jpg)](https://youtu.be/aelWEOLb4Bw)
+
+---
+
 ## 🖥️ Tampilan & Cara Kerja
 
 ### 1. Halaman Utama
