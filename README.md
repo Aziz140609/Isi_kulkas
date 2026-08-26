@@ -1,6 +1,6 @@
 # Isi Kulkas
 
-Aplikasi pencari resep masakan berbasis Google Apps Script — menemukan resep dari bahan yang sudah ada di rumah, atau langsung cari berdasarkan nama makanan. Lengkap dengan info nutrisi, langkah memasak, dan fitur simpan resep favorit.
+Aplikasi pencari resep masakan berbasis Google Apps Script,menemukan resep dari bahan yang sudah ada di rumah, atau langsung cari berdasarkan nama makanan. Lengkap dengan info nutrisi, langkah memasak, dan fitur simpan resep favorit.
 
 ## Tech Stack
 
